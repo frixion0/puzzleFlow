@@ -185,7 +185,6 @@ export default function Home() {
 
   const handleLevelChange = (index: number) => {
     if(index === currentLevelIndex) {
-      handleShuffle();
       return;
     }
     setCurrentLevelIndex(index);
