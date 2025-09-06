@@ -13,6 +13,8 @@ import { Loader2 } from "lucide-react";
 
 type GameStatus = "idle" | "playing" | "solved" | "loading";
 
+const DEFAULT_IMAGE = "https://picsum.photos/600/600?grayscale";
+
 export default function Home() {
   const [status, setStatus] = useState<GameStatus>("idle");
   const [gridSize, setGridSize] = useState(3);
@@ -24,7 +26,7 @@ export default function Home() {
 
   const { toast } = useToast();
 
-  const imageSrc = useMemo(() => levels[currentLevelIndex] || "https://picsum.photos/600/600?grayscale", [levels, currentLevelIndex]);
+  const imageSrc = useMemo(() => levels[currentLevelIndex] || DEFAULT_IMAGE, [levels, currentLevelIndex]);
 
   // Load from localStorage
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function Home() {
         } = JSON.parse(savedState);
 
         setGridSize(savedGrid);
-        setLevels(savedLevels);
+        setLevels(savedLevels && savedLevels.length > 0 ? savedLevels : [DEFAULT_IMAGE]);
         setCurrentLevelIndex(savedLevelIndex);
         
         if (savedStatus === 'playing' || savedStatus === 'solved') {
@@ -54,11 +56,11 @@ export default function Home() {
            setStatus("idle");
         }
       } else {
-        setLevels(["https://picsum.photos/600/600?grayscale"]);
+        setLevels([DEFAULT_IMAGE]);
       }
     } catch (error) {
       console.error("Failed to load state from localStorage", error);
-      setLevels(["https://picsum.photos/600/600?grayscale"]);
+      setLevels([DEFAULT_IMAGE]);
     }
   }, []);
 
@@ -190,6 +192,21 @@ export default function Home() {
     setStatus('idle');
   }
 
+  const handleLevelRemove = (indexToRemove: number) => {
+    const newLevels = levels.filter((_, index) => index !== indexToRemove);
+    if (newLevels.length === 0) {
+      setLevels([DEFAULT_IMAGE]);
+      setCurrentLevelIndex(0);
+    } else {
+      setLevels(newLevels);
+      if (currentLevelIndex >= indexToRemove) {
+        // If we removed the current level or a level before it, adjust the index
+        setCurrentLevelIndex(Math.max(0, currentLevelIndex - 1));
+      }
+    }
+    setStatus('idle');
+  };
+
   const puzzleDimensions = PUZZLE_DIMENSIONS[gridSize] || PUZZLE_DIMENSIONS[3];
 
   return (
@@ -229,11 +246,12 @@ export default function Home() {
                 status={status}
               />
             )}
-            {levels.length > 1 && (
+            {levels.length > 0 && (
               <LevelThumbnails
                 levels={levels}
                 currentLevelIndex={currentLevelIndex}
                 onLevelSelect={handleLevelChange}
+                onLevelRemove={handleLevelRemove}
               />
             )}
           </div>
