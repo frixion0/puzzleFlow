@@ -87,24 +87,27 @@ export default function Home() {
   }, [gridSize, moves, time, levels, currentLevelIndex, tiles, status]);
 
 
-  const createPuzzle = useCallback(() => {
+  const createPuzzle = useCallback((forceShuffle = false) => {
     if (!imageSrc) return;
-    setStatus("loading");
-    const newTiles = Array.from({ length: gridSize * gridSize }, (_, i) => ({
-      value: i,
-      index: i,
-    }));
-    setTiles(shuffle(newTiles, gridSize));
-    setMoves(0);
-    setTime(0);
-    setStatus("playing");
-  }, [gridSize, imageSrc]);
 
-  useEffect(() => {
-    if (status !== 'playing' && status !== 'solved' && imageSrc) {
-       createPuzzle();
+    if (status !== 'playing' || forceShuffle) {
+      setStatus("loading");
+      const newTiles = Array.from({ length: gridSize * gridSize }, (_, i) => ({
+        value: i,
+        index: i,
+      }));
+      setTiles(shuffle(newTiles, gridSize));
+      setMoves(0);
+      setTime(0);
+      setStatus("playing");
     }
-  }, [imageSrc, gridSize, status, createPuzzle]);
+  }, [gridSize, imageSrc, status]);
+  
+  useEffect(() => {
+    if (imageSrc) {
+        createPuzzle();
+    }
+  }, [imageSrc, gridSize]);
 
 
   useEffect(() => {
@@ -164,7 +167,6 @@ export default function Home() {
         setLevels([dataUri]);
         setCurrentLevelIndex(0);
         setStatus("idle");
-        createPuzzle();
       } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
         try {
           const result = await unzipFile(dataUri);
@@ -172,7 +174,6 @@ export default function Home() {
             setLevels(result.data);
             setCurrentLevelIndex(0);
             setStatus("idle");
-            createPuzzle();
             toast({ title: "Success", description: `${result.data.length} images loaded from ZIP.` });
           } else {
             throw new Error(result.error || "No images found in ZIP.");
@@ -186,7 +187,12 @@ export default function Home() {
         toast({ variant: "destructive", title: "Invalid File", description: "Please upload an image or a ZIP file." });
         setStatus(tiles.length > 0 ? "playing" : "idle");
       }
-      setTimeout(() => setUploadProgress(null), 1000);
+      setTimeout(() => {
+        setUploadProgress(null);
+        if (status === 'loading') {
+          setStatus(tiles.length > 0 ? "playing" : "idle");
+        }
+      }, 1000);
     };
 
     reader.onerror = () => {
@@ -200,12 +206,12 @@ export default function Home() {
   };
   
   const handleShuffle = () => {
-    createPuzzle();
+    createPuzzle(true);
   };
 
   const handleDifficultyChange = (newSize: number) => {
     setGridSize(newSize);
-    setStatus('idle'); // This will trigger re-creation of puzzle
+    setStatus('idle');
   };
 
   const handleLevelChange = (index: number) => {
@@ -224,7 +230,6 @@ export default function Home() {
     } else {
       setLevels(newLevels);
       if (currentLevelIndex >= indexToRemove) {
-        // If we removed the current level or a level before it, adjust the index
         setCurrentLevelIndex(Math.max(0, currentLevelIndex - 1));
       }
     }
