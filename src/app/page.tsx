@@ -11,6 +11,7 @@ import LevelThumbnails from "@/components/puzzle/LevelThumbnails";
 import WinDialog from "@/components/puzzle/WinDialog";
 import { Loader2 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import RemoveImageDialog from "@/components/puzzle/RemoveImageDialog";
 
 
 type GameStatus = "idle" | "playing" | "solved" | "loading";
@@ -26,6 +27,7 @@ export default function Home() {
   const [levels, setLevels] = useState<string[]>([]);
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
 
   const { toast } = useToast();
 
@@ -164,15 +166,17 @@ export default function Home() {
       setUploadProgress(100);
       const dataUri = event.target?.result as string;
       if (file.type.startsWith("image/")) {
-        setLevels([dataUri]);
-        setCurrentLevelIndex(0);
+        const newLevels = levels[0] === DEFAULT_IMAGE ? [dataUri] : [...levels, dataUri];
+        setLevels(newLevels);
+        setCurrentLevelIndex(newLevels.length - 1);
         setStatus("idle");
       } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
         try {
           const result = await unzipFile(dataUri);
           if (result.success && result.data && result.data.length > 0) {
-            setLevels(result.data);
-            setCurrentLevelIndex(0);
+            const newLevels = levels[0] === DEFAULT_IMAGE ? result.data : [...levels, ...result.data];
+            setLevels(newLevels);
+            setCurrentLevelIndex(levels.length);
             setStatus("idle");
             toast({ title: "Success", description: `${result.data.length} images loaded from ZIP.` });
           } else {
@@ -222,18 +226,27 @@ export default function Home() {
     setStatus('idle');
   }
 
-  const handleLevelRemove = (indexToRemove: number) => {
-    const newLevels = levels.filter((_, index) => index !== indexToRemove);
+  const handleLevelsRemove = (indicesToRemove: number[]) => {
+    const newLevels = levels.filter((_, index) => !indicesToRemove.includes(index));
+    
     if (newLevels.length === 0) {
       setLevels([DEFAULT_IMAGE]);
       setCurrentLevelIndex(0);
     } else {
       setLevels(newLevels);
-      if (currentLevelIndex >= indexToRemove) {
-        setCurrentLevelIndex(Math.max(0, currentLevelIndex - 1));
+      // Adjust currentLevelIndex if the current or a preceding level was removed
+      const removedBeforeCount = indicesToRemove.filter(i => i < currentLevelIndex).length;
+      let newIndex = currentLevelIndex - removedBeforeCount;
+      if (indicesToRemove.includes(currentLevelIndex)) {
+        newIndex = 0; // If current was removed, default to first image
       }
+      setCurrentLevelIndex(Math.max(0, newIndex));
     }
     setStatus('idle');
+    toast({
+      title: 'Images Removed',
+      description: `${indicesToRemove.length} image(s) have been removed.`,
+    });
   };
 
   const puzzleDimensions = PUZZLE_DIMENSIONS[gridSize] || PUZZLE_DIMENSIONS[3];
@@ -259,6 +272,8 @@ export default function Home() {
               onDifficultyChange={handleDifficultyChange}
               onFileChange={handleFileChange}
               uploadProgress={uploadProgress}
+              onRemoveClick={() => setIsRemoveDialogOpen(true)}
+              canRemove={levels.length > 1 || levels[0] !== DEFAULT_IMAGE}
             />
           </div>
 
@@ -281,7 +296,6 @@ export default function Home() {
                 levels={levels}
                 currentLevelIndex={currentLevelIndex}
                 onLevelSelect={handleLevelChange}
-                onLevelRemove={handleLevelRemove}
               />
             )}
           </div>
@@ -298,6 +312,12 @@ export default function Home() {
         onPlayAgain={handleShuffle}
         hasNextLevel={currentLevelIndex < levels.length - 1}
         onNextLevel={() => handleLevelChange(currentLevelIndex + 1)}
+      />
+      <RemoveImageDialog
+        isOpen={isRemoveDialogOpen}
+        onOpenChange={setIsRemoveDialogOpen}
+        levels={levels}
+        onRemove={handleLevelsRemove}
       />
     </div>
   );

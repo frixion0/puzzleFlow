@@ -12,14 +12,12 @@ interface LevelThumbnailsProps {
   levels: string[];
   currentLevelIndex: number;
   onLevelSelect: (index: number) => void;
-  onLevelRemove: (index: number) => void;
 }
 
 export default function LevelThumbnails({
   levels,
   currentLevelIndex,
   onLevelSelect,
-  onLevelRemove,
 }: LevelThumbnailsProps) {
   return (
     <div className="w-full bg-card p-2 rounded-lg">
@@ -46,22 +44,6 @@ export default function LevelThumbnails({
                   data-ai-hint="puzzle thumbnail"
                 />
               </button>
-              {levels.length > 1 && (
-                <div className="absolute -top-2 -right-2 z-10">
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    className="h-6 w-6 rounded-full"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onLevelRemove(index);
-                    }}
-                  >
-                    <X className="h-4 w-4" />
-                    <span className="sr-only">Remove level</span>
-                  </Button>
-                </div>
-              )}
             </div>
           ))}
         </div>

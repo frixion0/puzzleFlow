@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, Shuffle, Timer, GripVertical } from "lucide-react";
+import { Upload, Shuffle, Timer, GripVertical, Trash2 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 interface GameControlsProps {
@@ -18,6 +18,8 @@ interface GameControlsProps {
   onDifficultyChange: (size: number) => void;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   uploadProgress: number | null;
+  onRemoveClick: () => void;
+  canRemove: boolean;
 }
 
 const formatTime = (seconds: number) => {
@@ -35,6 +37,8 @@ export default function GameControls({
   onDifficultyChange,
   onFileChange,
   uploadProgress,
+  onRemoveClick,
+  canRemove,
 }: GameControlsProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -75,8 +79,8 @@ export default function GameControls({
           </Select>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <Button
+        <div className="grid grid-cols-2 gap-2">
+           <Button
             onClick={onShuffle}
             className="w-full"
             variant="secondary"
@@ -91,7 +95,7 @@ export default function GameControls({
             disabled={status === 'loading'}
           >
             <Upload className="mr-2 h-4 w-4" />
-            Upload Image
+            Upload
           </Button>
           <Input
             type="file"
@@ -102,6 +106,15 @@ export default function GameControls({
             disabled={status === 'loading'}
           />
         </div>
+         <Button
+            onClick={onRemoveClick}
+            className="w-full"
+            variant="destructive"
+            disabled={status === 'loading' || !canRemove}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Remove Images
+          </Button>
         {uploadProgress !== null && (
           <div className="space-y-2">
             <Label>Upload Progress</Label>
