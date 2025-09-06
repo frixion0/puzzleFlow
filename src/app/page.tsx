@@ -10,8 +10,8 @@ import PuzzleBoard from "@/components/puzzle/PuzzleBoard";
 import LevelThumbnails from "@/components/puzzle/LevelThumbnails";
 import WinDialog from "@/components/puzzle/WinDialog";
 import { Loader2 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
 import RemoveImageDialog from "@/components/puzzle/RemoveImageDialog";
+import AddImagesDialog from "@/components/puzzle/AddImagesDialog";
 
 
 type GameStatus = "idle" | "playing" | "solved" | "loading";
@@ -28,6 +28,8 @@ export default function Home() {
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
+  const [isAddImagesDialogOpen, setIsAddImagesDialogOpen] = useState(false);
+  const [newImagesFromZip, setNewImagesFromZip] = useState<string[]>([]);
 
   const { toast } = useToast();
 
@@ -141,6 +143,16 @@ export default function Home() {
       setStatus("solved");
     }
   };
+  
+  const handleAddImages = (imagesToAdd: string[]) => {
+    const newLevels = levels[0] === DEFAULT_IMAGE ? imagesToAdd : [...levels, ...imagesToAdd];
+    setLevels(newLevels);
+    setCurrentLevelIndex(levels[0] === DEFAULT_IMAGE ? 0 : levels.length);
+    setStatus("idle");
+    toast({ title: "Success", description: `${imagesToAdd.length} images loaded.` });
+    setNewImagesFromZip([]);
+    setIsAddImagesDialogOpen(false);
+  }
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -174,11 +186,8 @@ export default function Home() {
         try {
           const result = await unzipFile(dataUri);
           if (result.success && result.data && result.data.length > 0) {
-            const newLevels = levels[0] === DEFAULT_IMAGE ? result.data : [...levels, ...result.data];
-            setLevels(newLevels);
-            setCurrentLevelIndex(levels.length);
-            setStatus("idle");
-            toast({ title: "Success", description: `${result.data.length} images loaded from ZIP.` });
+            setNewImagesFromZip(result.data);
+            setIsAddImagesDialogOpen(true);
           } else {
             throw new Error(result.error || "No images found in ZIP.");
           }
@@ -319,6 +328,17 @@ export default function Home() {
         levels={levels}
         onRemove={handleLevelsRemove}
       />
+      <AddImagesDialog
+        isOpen={isAddImagesDialogOpen}
+        onOpenChange={(open) => {
+          if(!open) {
+            setNewImagesFromZip([]);
+          }
+          setIsAddImagesDialogOpen(open)
+        }}
+        images={newImagesFromZip}
+        onConfirm={() => handleAddImages(newImagesFromZip)}
+       />
     </div>
   );
 }
