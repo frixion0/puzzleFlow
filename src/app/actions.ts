@@ -1,17 +1,25 @@
 'use server';
 
-import { unzipUploadedImages, type UnzipUploadedImagesInput } from '@/ai/flows/unzip-uploaded-images';
+import { streamUnzipUploadedImages, type UnzipUploadedImagesInput } from '@/ai/flows/unzip-uploaded-images';
+import { createStreamableValue } from 'ai/rsc';
 
-export async function unzipFile(zipDataUri: string) {
-  try {
-    const input: UnzipUploadedImagesInput = { zipDataUri };
-    const result = await unzipUploadedImages(input);
-    return { success: true, data: result.imageDataUris };
-  } catch (error) {
-    console.error("Error unzipping file:", error);
-    if (error instanceof Error) {
-        return { success: false, error: `Failed to unzip file: ${error.message}` };
+export async function streamUnzipFile(zipDataUri: string) {
+  const input: UnzipUploadedImagesInput = { zipDataUri };
+  const stream = createStreamableValue();
+
+  (async () => {
+    try {
+      const resultStream = await streamUnzipUploadedImages(input);
+      for await (const chunk of resultStream) {
+        stream.update(chunk);
+      }
+    } catch (error) {
+      console.error('Error in streamUnzipFile:', error);
+      stream.error(error instanceof Error ? error.message : "An unknown error occurred");
+    } finally {
+      stream.done();
     }
-    return { success: false, error: "An unknown error occurred while unzipping the file." };
-  }
+  })();
+
+  return stream.value;
 }

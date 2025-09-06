@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useTransition } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { unzipFile } from "@/app/actions";
+import { streamUnzipFile } from "@/app/actions";
 import { shuffle, isSolved, PUZZLE_DIMENSIONS, getMovableTiles } from "@/lib/puzzle";
 import { type Tile } from "@/lib/puzzle";
 import GameControls from "@/components/puzzle/GameControls";
@@ -18,6 +18,7 @@ type GameStatus = "idle" | "playing" | "solved" | "loading";
 type UploadState = {
   progress: number | null;
   isProcessing: boolean;
+  processedCount: number;
 };
 
 const DEFAULT_IMAGE = "https://picsum.photos/600/600?grayscale";
@@ -30,10 +31,11 @@ export default function Home() {
   const [time, setTime] = useState(0);
   const [levels, setLevels] = useState<string[]>([]);
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
-  const [uploadState, setUploadState] = useState<UploadState>({ progress: null, isProcessing: false });
+  const [uploadState, setUploadState] = useState<UploadState>({ progress: null, isProcessing: false, processedCount: 0 });
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
   const [isAddImagesDialogOpen, setIsAddImagesDialogOpen] = useState(false);
   const [newImagesFromZip, setNewImagesFromZip] = useState<string[]>([]);
+  const [isPending, startTransition] = useTransition();
 
   const { toast } = useToast();
 
@@ -149,21 +151,68 @@ export default function Home() {
   };
   
   const handleAddImages = (imagesToAdd: string[]) => {
+    if (imagesToAdd.length === 0) {
+      setIsAddImagesDialogOpen(false);
+      return;
+    };
     const newLevels = levels[0] === DEFAULT_IMAGE ? imagesToAdd : [...levels, ...imagesToAdd];
     setLevels(newLevels);
     setCurrentLevelIndex(levels[0] === DEFAULT_IMAGE ? 0 : levels.length);
     setStatus("idle");
-    toast({ title: "Success", description: `${imagesToAdd.length} images loaded.` });
+    toast({ title: "Success", description: `${imagesToAdd.length} image(s) loaded.` });
     setNewImagesFromZip([]);
     setIsAddImagesDialogOpen(false);
   }
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    setStatus("loading");
-    setUploadState({ progress: 0, isProcessing: false });
+    const imageFiles: File[] = [];
+    let zipFile: File | null = null;
+
+    for (const file of Array.from(files)) {
+      if (file.type.startsWith("image/")) {
+        imageFiles.push(file);
+      } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
+        zipFile = file;
+        break; // Process only one zip file at a time
+      }
+    }
+
+    // Process image files
+    if (imageFiles.length > 0) {
+      const dataUris: string[] = [];
+      const readerPromises = imageFiles.map(file => {
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (event) => resolve(event.target?.result as string);
+          reader.onerror = (error) => reject(error);
+          reader.readAsDataURL(file);
+        });
+      });
+      try {
+        const results = await Promise.all(readerPromises);
+        dataUris.push(...results);
+        handleAddImages(dataUris);
+      } catch (error) {
+        console.error(error);
+        toast({ variant: "destructive", title: "Error", description: "Could not read one or more image files." });
+      }
+    }
+
+    // Process zip file
+    if (zipFile) {
+        await handleZipFile(zipFile);
+    }
+    
+    e.target.value = ""; // Reset file input
+  };
+
+  const handleZipFile = async (file: File) => {
+     setStatus("loading");
+    setUploadState({ progress: 0, isProcessing: false, processedCount: 0 });
+    setNewImagesFromZip([]);
 
     const reader = new FileReader();
     
@@ -175,51 +224,43 @@ export default function Home() {
     };
 
     reader.onloadstart = () => {
-      setUploadState({ progress: 0, isProcessing: false });
+      setUploadState({ progress: 0, isProcessing: false, processedCount: 0 });
     };
 
     reader.onload = async (event) => {
-      setUploadState(prev => ({ ...prev, progress: 100 }));
+      setUploadState(prev => ({ ...prev, progress: 100, isProcessing: true }));
       const dataUri = event.target?.result as string;
-      if (file.type.startsWith("image/")) {
-        setUploadState({ progress: null, isProcessing: false });
-        const newLevels = levels[0] === DEFAULT_IMAGE ? [dataUri] : [...levels, dataUri];
-        setLevels(newLevels);
-        setCurrentLevelIndex(newLevels.length - 1);
-        setStatus("idle");
-      } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
-        try {
-          setUploadState(prev => ({...prev, isProcessing: true }));
-          const result = await unzipFile(dataUri);
-          if (result.success && result.data && result.data.length > 0) {
-            setNewImagesFromZip(result.data);
-            setIsAddImagesDialogOpen(true);
-          } else {
-            throw new Error(result.error || "No images found in ZIP.");
-          }
-        } catch (error: any) {
-          console.error(error);
-          toast({ variant: "destructive", title: "Error", description: error.message || "Could not process ZIP file." });
-        } finally {
-            setUploadState({ progress: null, isProcessing: false });
-            setStatus(tiles.length > 0 ? "playing" : "idle");
-        }
-      } else {
-        toast({ variant: "destructive", title: "Invalid File", description: "Please upload an image or a ZIP file." });
-        setUploadState({ progress: null, isProcessing: false });
+
+      try {
+        setIsAddImagesDialogOpen(true);
+        startTransition(async () => {
+            const stream = await streamUnzipFile(dataUri);
+            for await (const {imageDataUri} of stream) {
+                if(imageDataUri) {
+                    setNewImagesFromZip(prev => [...prev, imageDataUri]);
+                    setUploadState(prev => ({...prev, processedCount: prev.processedCount + 1}));
+                }
+            }
+        });
+      } catch (error: any) {
+        console.error(error);
+        toast({ variant: "destructive", title: "Error", description: error.message || "Could not process ZIP file." });
+        setIsAddImagesDialogOpen(false);
+        setNewImagesFromZip([]);
+      } finally {
+        setUploadState(prev => ({ ...prev, isProcessing: false }));
         setStatus(tiles.length > 0 ? "playing" : "idle");
       }
     };
 
     reader.onerror = () => {
         toast({ variant: "destructive", title: "Error", description: "Failed to read file." });
-        setUploadState({ progress: null, isProcessing: false });
+        setUploadState({ progress: null, isProcessing: false, processedCount: 0 });
         setStatus(tiles.length > 0 ? "playing" : "idle");
     }
 
     reader.readAsDataURL(file);
-    e.target.value = "";
-  };
+  }
   
   const handleShuffle = () => {
     createPuzzle(true);
@@ -290,7 +331,7 @@ export default function Home() {
           </div>
 
           <div className="lg:col-span-2 w-full flex flex-col items-center gap-4">
-            {status === 'loading' && uploadState.progress === null ? (
+            {(status === 'loading' && uploadState.progress === null) || isPending ? (
                <div style={{width: puzzleDimensions.board, height: puzzleDimensions.board}} className="flex items-center justify-center bg-card rounded-lg">
                   <Loader2 className="h-16 w-16 animate-spin text-accent" />
                </div>
@@ -336,11 +377,14 @@ export default function Home() {
         onOpenChange={(open) => {
           if(!open) {
             setNewImagesFromZip([]);
+            setUploadState(prev => ({ ...prev, isProcessing: false, processedCount: 0 }));
           }
           setIsAddImagesDialogOpen(open)
         }}
         images={newImagesFromZip}
         onConfirm={() => handleAddImages(newImagesFromZip)}
+        isProcessing={isPending}
+        processedCount={uploadState.processedCount}
        />
     </div>
   );

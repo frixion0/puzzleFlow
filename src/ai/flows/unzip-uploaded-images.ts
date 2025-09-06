@@ -1,15 +1,15 @@
-// UnzipUploadedImages story implementation.
 'use server';
 /**
  * @fileOverview This file contains the Genkit flow for unzipping uploaded image ZIP files.
  *
- * - unzipUploadedImages - A function that handles the unzipping of uploaded image ZIP files.
- * - UnzipUploadedImagesInput - The input type for the unzipUploadedImages function.
- * - UnzipUploadedImagesOutput - The return type for the unzipUploadedImages function, containing a list of image data URIs.
+ * - streamUnzipUploadedImages - A function that handles the streaming unzipping of uploaded image ZIP files.
+ * - UnzipUploadedImagesInput - The input type for the streamUnzipUploadedImages function.
+ * - UnzipUploadedImagesOutput - The return type for the streamUnzipUploadedImages function, containing a list of image data URIs.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
+import { Readable } from 'stream';
 import unzipper from 'unzipper';
 
 const UnzipUploadedImagesInputSchema = z.object({
@@ -22,45 +22,46 @@ const UnzipUploadedImagesInputSchema = z.object({
 export type UnzipUploadedImagesInput = z.infer<typeof UnzipUploadedImagesInputSchema>;
 
 const UnzipUploadedImagesOutputSchema = z.object({
-  imageDataUris: z.array(
-    z.string().describe(
-      'A list of image data URIs extracted from the ZIP file, each including a MIME type and Base64 encoding.'
-    )
-  ),
+  imageDataUri: z.string().optional().describe('An image data URI extracted from the ZIP file.'),
+  error: z.string().optional().describe('An error message if something went wrong.'),
 });
 export type UnzipUploadedImagesOutput = z.infer<typeof UnzipUploadedImagesOutputSchema>;
 
-export async function unzipUploadedImages(input: UnzipUploadedImagesInput): Promise<UnzipUploadedImagesOutput> {
-  return unzipUploadedImagesFlow(input);
+export async function streamUnzipUploadedImages(input: UnzipUploadedImagesInput) {
+    return streamUnzipFlow(input);
 }
 
-const unzipUploadedImagesFlow = ai.defineFlow(
+
+const streamUnzipFlow = ai.defineFlow(
   {
-    name: 'unzipUploadedImagesFlow',
+    name: 'streamUnzipFlow',
     inputSchema: UnzipUploadedImagesInputSchema,
-    outputSchema: UnzipUploadedImagesOutputSchema,
+    outputSchema: z.any(),
+    stream: true,
   },
-  async input => {
+  async function* (input) {
     const zipData = input.zipDataUri.split(',')[1];
     const zipBuffer = Buffer.from(zipData, 'base64');
+    const zipStream = Readable.from(zipBuffer);
 
-    const files = await unzipper.Open.buffer(zipBuffer);
+    const directory = await unzipper.Open.buffer(zipBuffer);
 
-    const imageDataUris: string[] = [];
-
-    for (const file of files.files) {
-      if (file.type === 'File') {
-        const content = await file.buffer();
-        const mimeType = file.name.endsWith('.png')
-          ? 'image/png'
-          : file.name.endsWith('.jpg') || file.name.endsWith('.jpeg')
-          ? 'image/jpeg'
-          : file.name.endsWith('.gif') ? 'image/gif' : 'image/webp';
-        const dataUri = `data:${mimeType};base64,${content.toString('base64')}`;
-        imageDataUris.push(dataUri);
+    for (const file of directory.files) {
+      if (file.type === 'File' && (file.path.endsWith('.png') || file.path.endsWith('.jpg') || file.path.endsWith('.jpeg') || file.path.endsWith('.webp'))) {
+        try {
+          const content = await file.buffer();
+          const mimeType = file.path.endsWith('.png')
+            ? 'image/png'
+            : file.path.endsWith('.jpg') || file.path.endsWith('.jpeg')
+            ? 'image/jpeg'
+            : 'image/webp';
+          const dataUri = `data:${mimeType};base64,${content.toString('base64')}`;
+          yield { imageDataUri: dataUri };
+        } catch (error) {
+            console.error(`Error processing file ${file.path}:`, error);
+            yield { error: `Failed to process file: ${file.path}` };
+        }
       }
     }
-
-    return { imageDataUris };
   }
 );

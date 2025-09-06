@@ -20,6 +20,7 @@ interface GameControlsProps {
   uploadState: {
     progress: number | null;
     isProcessing: boolean;
+    processedCount: number;
   };
   onRemoveClick: () => void;
   canRemove: boolean;
@@ -45,7 +46,15 @@ export default function GameControls({
 }: GameControlsProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const { progress, isProcessing } = uploadState;
+  const { progress, isProcessing, processedCount } = uploadState;
+  const isLoading = status === 'loading' || progress !== null;
+
+  const getUploadLabel = () => {
+    if (progress === null) return "";
+    if (progress < 100) return `Uploading... ${progress}%`;
+    if (isProcessing) return `Processing... (${processedCount} images found)`;
+    return "Upload complete";
+  }
 
   return (
     <Card className="w-full">
@@ -71,7 +80,7 @@ export default function GameControls({
           <Select
             value={String(gridSize)}
             onValueChange={(val) => onDifficultyChange(Number(val))}
-            disabled={status === 'loading'}
+            disabled={isLoading}
           >
             <SelectTrigger id="difficulty" className="w-full">
               <SelectValue placeholder="Select difficulty" />
@@ -89,7 +98,7 @@ export default function GameControls({
             onClick={onShuffle}
             className="w-full"
             variant="secondary"
-            disabled={status === 'loading'}
+            disabled={isLoading}
           >
             <Shuffle className="mr-2 h-4 w-4" />
             Shuffle
@@ -97,7 +106,7 @@ export default function GameControls({
           <Button
             onClick={() => fileInputRef.current?.click()}
             className="w-full"
-            disabled={status === 'loading'}
+            disabled={isLoading}
           >
             <Upload className="mr-2 h-4 w-4" />
             Upload
@@ -108,14 +117,15 @@ export default function GameControls({
             onChange={onFileChange}
             className="hidden"
             accept="image/png, image/jpeg, image/webp, application/zip"
-            disabled={status === 'loading'}
+            disabled={isLoading}
+            multiple
           />
         </div>
          <Button
             onClick={onRemoveClick}
             className="w-full"
             variant="destructive"
-            disabled={status === 'loading' || !canRemove}
+            disabled={isLoading || !canRemove}
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Remove Images
@@ -123,7 +133,7 @@ export default function GameControls({
         {progress !== null && (
           <div className="space-y-2">
             <Label>
-              {isProcessing ? "Processing..." : progress < 100 ? "Uploading..." : "Upload Complete"}
+              {getUploadLabel()}
             </Label>
             <Progress value={progress} className={isProcessing ? "animate-pulse" : ""} />
           </div>
@@ -132,5 +142,3 @@ export default function GameControls({
     </Card>
   );
 }
-
-    
