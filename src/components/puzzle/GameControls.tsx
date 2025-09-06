@@ -17,7 +17,10 @@ interface GameControlsProps {
   onShuffle: () => void;
   onDifficultyChange: (size: number) => void;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  uploadProgress: number | null;
+  uploadState: {
+    progress: number | null;
+    isProcessing: boolean;
+  };
   onRemoveClick: () => void;
   canRemove: boolean;
 }
@@ -36,11 +39,13 @@ export default function GameControls({
   onShuffle,
   onDifficultyChange,
   onFileChange,
-  uploadProgress,
+  uploadState,
   onRemoveClick,
   canRemove,
 }: GameControlsProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const { progress, isProcessing } = uploadState;
 
   return (
     <Card className="w-full">
@@ -115,13 +120,17 @@ export default function GameControls({
             <Trash2 className="mr-2 h-4 w-4" />
             Remove Images
           </Button>
-        {uploadProgress !== null && (
+        {progress !== null && (
           <div className="space-y-2">
-            <Label>Upload Progress</Label>
-            <Progress value={uploadProgress} />
+            <Label>
+              {isProcessing ? "Processing..." : progress < 100 ? "Uploading..." : "Upload Complete"}
+            </Label>
+            <Progress value={progress} className={isProcessing ? "animate-pulse" : ""} />
           </div>
         )}
       </CardContent>
     </Card>
   );
 }
+
+    

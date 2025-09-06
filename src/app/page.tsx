@@ -15,6 +15,10 @@ import AddImagesDialog from "@/components/puzzle/AddImagesDialog";
 
 
 type GameStatus = "idle" | "playing" | "solved" | "loading";
+type UploadState = {
+  progress: number | null;
+  isProcessing: boolean;
+};
 
 const DEFAULT_IMAGE = "https://picsum.photos/600/600?grayscale";
 
@@ -26,7 +30,7 @@ export default function Home() {
   const [time, setTime] = useState(0);
   const [levels, setLevels] = useState<string[]>([]);
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadState, setUploadState] = useState<UploadState>({ progress: null, isProcessing: false });
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
   const [isAddImagesDialogOpen, setIsAddImagesDialogOpen] = useState(false);
   const [newImagesFromZip, setNewImagesFromZip] = useState<string[]>([]);
@@ -159,31 +163,33 @@ export default function Home() {
     if (!file) return;
 
     setStatus("loading");
-    setUploadProgress(0);
+    setUploadState({ progress: 0, isProcessing: false });
 
     const reader = new FileReader();
     
     reader.onprogress = (event) => {
       if (event.lengthComputable) {
         const percentLoaded = Math.round((event.loaded / event.total) * 100);
-        setUploadProgress(percentLoaded);
+        setUploadState(prev => ({ ...prev, progress: percentLoaded }));
       }
     };
 
     reader.onloadstart = () => {
-      setUploadProgress(0);
+      setUploadState({ progress: 0, isProcessing: false });
     };
 
     reader.onload = async (event) => {
-      setUploadProgress(100);
+      setUploadState(prev => ({ ...prev, progress: 100 }));
       const dataUri = event.target?.result as string;
       if (file.type.startsWith("image/")) {
+        setUploadState({ progress: null, isProcessing: false });
         const newLevels = levels[0] === DEFAULT_IMAGE ? [dataUri] : [...levels, dataUri];
         setLevels(newLevels);
         setCurrentLevelIndex(newLevels.length - 1);
         setStatus("idle");
       } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
         try {
+          setUploadState(prev => ({...prev, isProcessing: true }));
           const result = await unzipFile(dataUri);
           if (result.success && result.data && result.data.length > 0) {
             setNewImagesFromZip(result.data);
@@ -194,24 +200,21 @@ export default function Home() {
         } catch (error: any) {
           console.error(error);
           toast({ variant: "destructive", title: "Error", description: error.message || "Could not process ZIP file." });
-          setStatus(tiles.length > 0 ? "playing" : "idle");
+        } finally {
+            setUploadState({ progress: null, isProcessing: false });
+            setStatus(tiles.length > 0 ? "playing" : "idle");
         }
       } else {
         toast({ variant: "destructive", title: "Invalid File", description: "Please upload an image or a ZIP file." });
+        setUploadState({ progress: null, isProcessing: false });
         setStatus(tiles.length > 0 ? "playing" : "idle");
       }
-      setTimeout(() => {
-        setUploadProgress(null);
-        if (status === 'loading') {
-          setStatus(tiles.length > 0 ? "playing" : "idle");
-        }
-      }, 1000);
     };
 
     reader.onerror = () => {
         toast({ variant: "destructive", title: "Error", description: "Failed to read file." });
+        setUploadState({ progress: null, isProcessing: false });
         setStatus(tiles.length > 0 ? "playing" : "idle");
-        setUploadProgress(null);
     }
 
     reader.readAsDataURL(file);
@@ -280,14 +283,14 @@ export default function Home() {
               onShuffle={handleShuffle}
               onDifficultyChange={handleDifficultyChange}
               onFileChange={handleFileChange}
-              uploadProgress={uploadProgress}
+              uploadState={uploadState}
               onRemoveClick={() => setIsRemoveDialogOpen(true)}
               canRemove={levels.length > 1 || levels[0] !== DEFAULT_IMAGE}
             />
           </div>
 
           <div className="lg:col-span-2 w-full flex flex-col items-center gap-4">
-            {status === 'loading' && uploadProgress === null ? (
+            {status === 'loading' && uploadState.progress === null ? (
                <div style={{width: puzzleDimensions.board, height: puzzleDimensions.board}} className="flex items-center justify-center bg-card rounded-lg">
                   <Loader2 className="h-16 w-16 animate-spin text-accent" />
                </div>
@@ -342,3 +345,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
