@@ -49,7 +49,7 @@ export default function LevelThumbnails({
                 <Button
                   variant="destructive"
                   size="icon"
-                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover/thumbnail:opacity-100 transition-opacity z-10 rounded-full"
+                  className="absolute -top-2 -right-2 h-6 w-6 transition-opacity z-10 rounded-full"
                   onClick={(e) => {
                     e.stopPropagation();
                     onLevelRemove(index);
