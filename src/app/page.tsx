@@ -59,25 +59,36 @@ export default function Home() {
           } = JSON.parse(savedState);
 
           setGridSize(savedGrid);
-          setCurrentLevelIndex(savedLevelIndex);
           
-          if (savedStatus === 'playing' && savedTiles && savedTiles.length > 0) {
-             setTiles(savedTiles);
-             setMoves(savedMoves);
-             setTime(savedTime);
-             setStatus(savedStatus);
-          } else {
-             setStatus("idle");
-          }
+          // Ensure savedLevelIndex is valid for the levels that will be loaded
+          // We will set it after levels are loaded.
         }
 
         // Load images from IndexedDB
         const savedLevels = await db.getLevels();
         if (savedLevels.length > 0) {
             setLevels(savedLevels);
+            const savedState = localStorage.getItem("puzzleFlowState");
+            if (savedState) {
+              const { currentLevelIndex: savedLevelIndex, status: savedStatus, tiles: savedTiles, moves: savedMoves, time: savedTime } = JSON.parse(savedState);
+              if (savedLevelIndex < savedLevels.length) {
+                setCurrentLevelIndex(savedLevelIndex);
+              } else {
+                setCurrentLevelIndex(0);
+              }
+               if (savedStatus === 'playing' && savedTiles && savedTiles.length > 0) {
+                 setTiles(savedTiles);
+                 setMoves(savedMoves);
+                 setTime(savedTime);
+                 setStatus(savedStatus);
+              } else {
+                 setStatus("idle");
+              }
+            }
         } else {
             setLevels([DEFAULT_IMAGE]);
             setCurrentLevelIndex(0);
+            setStatus('idle');
         }
 
       } catch (error) {
@@ -95,25 +106,26 @@ export default function Home() {
   useEffect(() => {
     // Save non-image state to localStorage
     try {
-      const stateToSave = {
-        gridSize,
-        moves,
-        time,
-        tiles,
-        status,
-        currentLevelIndex,
-      };
-      localStorage.setItem("puzzleFlowState", JSON.stringify(stateToSave));
+      if (status === 'idle') {
+        const stateToSave = { gridSize, currentLevelIndex, status, tiles: [], moves: 0, time: 0 };
+        localStorage.setItem("puzzleFlowState", JSON.stringify(stateToSave));
+      } else {
+        const stateToSave = {
+          gridSize,
+          moves,
+          time,
+          tiles,
+          status,
+          currentLevelIndex,
+        };
+        localStorage.setItem("puzzleFlowState", JSON.stringify(stateToSave));
+      }
     } catch (error) {
       console.error("Failed to save state to localStorage", error);
     }
     
     // Save images to IndexedDB
-    if (levels.length === 1 && levels[0] === DEFAULT_IMAGE) {
-        db.clearLevels();
-    } else {
-        db.saveLevels(levels);
-    }
+    db.saveLevels(levels);
 
   }, [gridSize, moves, time, tiles, status, levels, currentLevelIndex]);
 
@@ -135,10 +147,10 @@ export default function Home() {
   }, [gridSize, imageSrc, status]);
   
   useEffect(() => {
-    if (imageSrc) {
+    if (imageSrc && status === 'idle') {
         createPuzzle();
     }
-  }, [imageSrc, gridSize]);
+  }, [imageSrc, gridSize, status, createPuzzle]);
 
 
   useEffect(() => {
@@ -410,5 +422,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

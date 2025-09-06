@@ -3,33 +3,51 @@ const DB_NAME = 'PuzzleFlowDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'levels';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    if (dbPromise) {
+        return dbPromise;
+    }
+    dbPromise = new Promise((resolve, reject) => {
+        if (typeof window === 'undefined' || !window.indexedDB) {
+            return reject('IndexedDB not supported');
+        }
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
 
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
-      }
-    };
-  });
+        request.onupgradeneeded = (event) => {
+            const db = (event.target as IDBOpenDBRequest).result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+            }
+        };
+    });
+    return dbPromise;
 }
 
 async function saveLevels(levels: string[]): Promise<void> {
-    if (typeof window === 'undefined' || !window.indexedDB) return;
     try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        await store.clear();
+        await new Promise((resolve, reject) => {
+            const clearRequest = store.clear();
+            clearRequest.onsuccess = resolve;
+            clearRequest.onerror = () => reject(clearRequest.error);
+        });
+        
         for (const level of levels) {
-            store.add({ data: level });
+             store.add({ data: level });
         }
-        await new Promise(resolve => tx.oncomplete = resolve);
+        
+        await new Promise((resolve, reject) => {
+            tx.oncomplete = () => resolve(undefined);
+            tx.onerror = () => reject(tx.error);
+        });
+
     } catch (error) {
         console.error('Failed to save levels to IndexedDB', error);
     }
@@ -37,7 +55,6 @@ async function saveLevels(levels: string[]): Promise<void> {
 
 
 async function getLevels(): Promise<string[]> {
-    if (typeof window === 'undefined' || !window.indexedDB) return [];
     try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readonly');
@@ -60,13 +77,16 @@ async function getLevels(): Promise<string[]> {
 }
 
 async function clearLevels(): Promise<void> {
-    if (typeof window === 'undefined' || !window.indexedDB) return;
-    try {
+     try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        await store.clear();
-        await new Promise(resolve => tx.oncomplete = resolve);
+        const request = store.clear();
+        
+        await new Promise((resolve, reject) => {
+           request.onsuccess = () => resolve(undefined);
+           request.onerror = () => reject(request.error);
+        });
     } catch (error) {
         console.error('Failed to clear levels from IndexedDB', error);
     }
@@ -77,5 +97,3 @@ export const db = {
     getLevels,
     clearLevels
 };
-
-    

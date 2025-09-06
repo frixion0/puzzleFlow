@@ -14,11 +14,22 @@ interface LevelThumbnailsProps {
   onLevelSelect: (index: number) => void;
 }
 
+const MAX_VISIBLE_THUMBNAILS = 30; // e.g. 15 on each side of the current one
+
 export default function LevelThumbnails({
   levels,
   currentLevelIndex,
   onLevelSelect,
 }: LevelThumbnailsProps) {
+
+  const startIndex = Math.max(0, currentLevelIndex - Math.floor(MAX_VISIBLE_THUMBNAILS / 2));
+  const endIndex = Math.min(levels.length, startIndex + MAX_VISIBLE_THUMBNAILS);
+
+  const visibleLevels = levels.slice(startIndex, endIndex).map((src, i) => ({
+    src,
+    originalIndex: startIndex + i
+  }));
+
   return (
     <div className="w-full bg-card p-2 rounded-lg">
       <ScrollArea className="w-full whitespace-nowrap rounded-md">
@@ -42,6 +53,7 @@ export default function LevelThumbnails({
                   sizes="80px"
                   className="object-cover"
                   data-ai-hint="puzzle thumbnail"
+                  loading={Math.abs(currentLevelIndex - index) > 5 ? "lazy" : "eager"}
                 />
               </button>
             </div>
