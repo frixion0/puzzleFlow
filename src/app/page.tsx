@@ -10,6 +10,8 @@ import PuzzleBoard from "@/components/puzzle/PuzzleBoard";
 import LevelThumbnails from "@/components/puzzle/LevelThumbnails";
 import WinDialog from "@/components/puzzle/WinDialog";
 import { Loader2 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+
 
 type GameStatus = "idle" | "playing" | "solved" | "loading";
 
@@ -23,6 +25,7 @@ export default function Home() {
   const [time, setTime] = useState(0);
   const [levels, setLevels] = useState<string[]>([]);
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const { toast } = useToast();
 
@@ -139,9 +142,23 @@ export default function Home() {
     if (!file) return;
 
     setStatus("loading");
+    setUploadProgress(0);
 
     const reader = new FileReader();
+    
+    reader.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const percentLoaded = Math.round((event.loaded / event.total) * 100);
+        setUploadProgress(percentLoaded);
+      }
+    };
+
+    reader.onloadstart = () => {
+      setUploadProgress(0);
+    };
+
     reader.onload = async (event) => {
+      setUploadProgress(100);
       const dataUri = event.target?.result as string;
       if (file.type.startsWith("image/")) {
         setLevels([dataUri]);
@@ -169,7 +186,15 @@ export default function Home() {
         toast({ variant: "destructive", title: "Invalid File", description: "Please upload an image or a ZIP file." });
         setStatus(tiles.length > 0 ? "playing" : "idle");
       }
+      setTimeout(() => setUploadProgress(null), 1000);
     };
+
+    reader.onerror = () => {
+        toast({ variant: "destructive", title: "Error", description: "Failed to read file." });
+        setStatus(tiles.length > 0 ? "playing" : "idle");
+        setUploadProgress(null);
+    }
+
     reader.readAsDataURL(file);
     e.target.value = "";
   };
@@ -228,11 +253,12 @@ export default function Home() {
               onShuffle={handleShuffle}
               onDifficultyChange={handleDifficultyChange}
               onFileChange={handleFileChange}
+              uploadProgress={uploadProgress}
             />
           </div>
 
           <div className="lg:col-span-2 w-full flex flex-col items-center gap-4">
-            {status === 'loading' ? (
+            {status === 'loading' && uploadProgress === null ? (
                <div style={{width: puzzleDimensions.board, height: puzzleDimensions.board}} className="flex items-center justify-center bg-card rounded-lg">
                   <Loader2 className="h-16 w-16 animate-spin text-accent" />
                </div>

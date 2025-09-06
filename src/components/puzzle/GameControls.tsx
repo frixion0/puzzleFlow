@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, Shuffle, Timer, GripVertical } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 
 interface GameControlsProps {
   status: string;
@@ -16,6 +17,7 @@ interface GameControlsProps {
   onShuffle: () => void;
   onDifficultyChange: (size: number) => void;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  uploadProgress: number | null;
 }
 
 const formatTime = (seconds: number) => {
@@ -32,6 +34,7 @@ export default function GameControls({
   onShuffle,
   onDifficultyChange,
   onFileChange,
+  uploadProgress,
 }: GameControlsProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -99,6 +102,12 @@ export default function GameControls({
             disabled={status === 'loading'}
           />
         </div>
+        {uploadProgress !== null && (
+          <div className="space-y-2">
+            <Label>Upload Progress</Label>
+            <Progress value={uploadProgress} />
+          </div>
+        )}
       </CardContent>
     </Card>
   );

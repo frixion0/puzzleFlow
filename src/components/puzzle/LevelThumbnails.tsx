@@ -45,23 +45,23 @@ export default function LevelThumbnails({
                   className="object-cover"
                   data-ai-hint="puzzle thumbnail"
                 />
-                 {levels.length > 1 && (
-                  <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover/thumbnail:opacity-100 transition-opacity">
-                      <Button
-                        variant="destructive"
-                        size="icon"
-                        className="h-8 w-8 z-10 rounded-full"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onLevelRemove(index);
-                        }}
-                      >
-                        <X className="h-4 w-4" />
-                        <span className="sr-only">Remove level</span>
-                      </Button>
-                  </div>
-                 )}
               </button>
+              {levels.length > 1 && (
+                <div className="absolute -top-2 -right-2 z-10">
+                  <Button
+                    variant="destructive"
+                    size="icon"
+                    className="h-6 w-6 rounded-full"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onLevelRemove(index);
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                    <span className="sr-only">Remove level</span>
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </div>
