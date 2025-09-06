@@ -1,3 +1,256 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useToast } from "@/hooks/use-toast";
+import { unzipFile } from "@/app/actions";
+import { shuffle, isSolved, PUZZLE_DIMENSIONS, getMovableTiles } from "@/lib/puzzle";
+import { type Tile } from "@/lib/puzzle";
+import GameControls from "@/components/puzzle/GameControls";
+import PuzzleBoard from "@/components/puzzle/PuzzleBoard";
+import LevelThumbnails from "@/components/puzzle/LevelThumbnails";
+import WinDialog from "@/components/puzzle/WinDialog";
+import { Loader2 } from "lucide-react";
+
+type GameStatus = "idle" | "playing" | "solved" | "loading";
+
 export default function Home() {
-  return <></>;
+  const [status, setStatus] = useState<GameStatus>("idle");
+  const [gridSize, setGridSize] = useState(3);
+  const [tiles, setTiles] = useState<Tile[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [time, setTime] = useState(0);
+  const [levels, setLevels] = useState<string[]>([]);
+  const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
+
+  const { toast } = useToast();
+
+  const imageSrc = useMemo(() => levels[currentLevelIndex] || "https://picsum.photos/600/600?grayscale", [levels, currentLevelIndex]);
+
+  // Load from localStorage
+  useEffect(() => {
+    try {
+      const savedState = localStorage.getItem("puzzleFlowState");
+      if (savedState) {
+        const {
+          gridSize: savedGrid,
+          moves: savedMoves,
+          time: savedTime,
+          levels: savedLevels,
+          currentLevelIndex: savedLevelIndex,
+          tiles: savedTiles,
+          status: savedStatus
+        } = JSON.parse(savedState);
+
+        setGridSize(savedGrid);
+        setLevels(savedLevels);
+        setCurrentLevelIndex(savedLevelIndex);
+        
+        if (savedStatus === 'playing' || savedStatus === 'solved') {
+          setTiles(savedTiles);
+          setMoves(savedMoves);
+          setTime(savedTime);
+          setStatus(savedStatus);
+        } else {
+           setStatus("idle");
+        }
+      } else {
+        setLevels(["https://picsum.photos/600/600?grayscale"]);
+      }
+    } catch (error) {
+      console.error("Failed to load state from localStorage", error);
+      setLevels(["https://picsum.photos/600/600?grayscale"]);
+    }
+  }, []);
+
+  // Save to localStorage
+  useEffect(() => {
+    if (status === 'idle' && levels.length === 0) return;
+    try {
+      const stateToSave = {
+        gridSize,
+        moves,
+        time,
+        levels,
+        currentLevelIndex,
+        tiles,
+        status,
+      };
+      localStorage.setItem("puzzleFlowState", JSON.stringify(stateToSave));
+    } catch (error) {
+      console.error("Failed to save state to localStorage", error);
+    }
+  }, [gridSize, moves, time, levels, currentLevelIndex, tiles, status]);
+
+
+  const createPuzzle = useCallback(() => {
+    if (!imageSrc) return;
+    setStatus("loading");
+    const newTiles = Array.from({ length: gridSize * gridSize }, (_, i) => ({
+      value: i,
+      index: i,
+    }));
+    setTiles(shuffle(newTiles, gridSize));
+    setMoves(0);
+    setTime(0);
+    setStatus("playing");
+  }, [gridSize, imageSrc]);
+
+  useEffect(() => {
+    if (status !== 'playing' && status !== 'solved' && imageSrc) {
+       createPuzzle();
+    }
+  }, [imageSrc, gridSize, status, createPuzzle]);
+
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (status === "playing") {
+      timer = setInterval(() => {
+        setTime((prevTime) => prevTime + 1);
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [status]);
+
+  const handleTileClick = (tileValue: number) => {
+    if (status !== "playing") return;
+
+    const tileIndex = tiles.findIndex(t => t.value === tileValue);
+    const emptyTileIndex = tiles.findIndex(t => t.value === gridSize * gridSize - 1);
+    
+    const movableTiles = getMovableTiles(tiles, gridSize);
+    if (!movableTiles.some(t => t.value === tileValue)) return;
+    
+    const newTiles = [...tiles];
+    [newTiles[tileIndex], newTiles[emptyTileIndex]] = [newTiles[emptyTileIndex], newTiles[tileIndex]];
+
+    setTiles(newTiles);
+    setMoves((prev) => prev + 1);
+
+    if (isSolved(newTiles)) {
+      setStatus("solved");
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setStatus("loading");
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const dataUri = event.target?.result as string;
+      if (file.type.startsWith("image/")) {
+        setLevels([dataUri]);
+        setCurrentLevelIndex(0);
+        setStatus("idle");
+        createPuzzle();
+      } else if (file.type === "application/zip" || file.name.endsWith(".zip")) {
+        try {
+          const result = await unzipFile(dataUri);
+          if (result.success && result.data && result.data.length > 0) {
+            setLevels(result.data);
+            setCurrentLevelIndex(0);
+            setStatus("idle");
+            createPuzzle();
+            toast({ title: "Success", description: `${result.data.length} images loaded from ZIP.` });
+          } else {
+            throw new Error(result.error || "No images found in ZIP.");
+          }
+        } catch (error: any) {
+          console.error(error);
+          toast({ variant: "destructive", title: "Error", description: error.message || "Could not process ZIP file." });
+          setStatus(tiles.length > 0 ? "playing" : "idle");
+        }
+      } else {
+        toast({ variant: "destructive", title: "Invalid File", description: "Please upload an image or a ZIP file." });
+        setStatus(tiles.length > 0 ? "playing" : "idle");
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+  
+  const handleShuffle = () => {
+    createPuzzle();
+  };
+
+  const handleDifficultyChange = (newSize: number) => {
+    setGridSize(newSize);
+    setStatus('idle'); // This will trigger re-creation of puzzle
+  };
+
+  const handleLevelChange = (index: number) => {
+    if(index === currentLevelIndex) {
+      handleShuffle();
+      return;
+    }
+    setCurrentLevelIndex(index);
+    setStatus('idle');
+  }
+
+  const puzzleDimensions = PUZZLE_DIMENSIONS[gridSize] || PUZZLE_DIMENSIONS[3];
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 font-headline">
+      <main className="w-full max-w-7xl mx-auto flex flex-col items-center gap-8">
+        <div className="text-center">
+            <h1 className="text-5xl font-bold tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-primary via-accent to-primary">
+                PuzzleFlow
+            </h1>
+            <p className="text-muted-foreground mt-2">The intelligent sliding puzzle game</p>
+        </div>
+
+        <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+          <div className="lg:col-span-1">
+            <GameControls
+              status={status}
+              moves={moves}
+              time={time}
+              gridSize={gridSize}
+              onShuffle={handleShuffle}
+              onDifficultyChange={handleDifficultyChange}
+              onFileChange={handleFileChange}
+            />
+          </div>
+
+          <div className="lg:col-span-2 w-full flex flex-col items-center gap-4">
+            {status === 'loading' ? (
+               <div style={{width: puzzleDimensions.board, height: puzzleDimensions.board}} className="flex items-center justify-center bg-card rounded-lg">
+                  <Loader2 className="h-16 w-16 animate-spin text-accent" />
+               </div>
+            ): (
+              <PuzzleBoard
+                tiles={tiles}
+                gridSize={gridSize}
+                imageSrc={imageSrc}
+                onTileClick={handleTileClick}
+                status={status}
+              />
+            )}
+            {levels.length > 1 && (
+              <LevelThumbnails
+                levels={levels}
+                currentLevelIndex={currentLevelIndex}
+                onLevelSelect={handleLevelChange}
+              />
+            )}
+          </div>
+        </div>
+      </main>
+
+      <WinDialog
+        isOpen={status === "solved"}
+        onOpenChange={(open) => {
+          if (!open) setStatus("playing");
+        }}
+        moves={moves}
+        time={time}
+        onPlayAgain={handleShuffle}
+        hasNextLevel={currentLevelIndex < levels.length - 1}
+        onNextLevel={() => handleLevelChange(currentLevelIndex + 1)}
+      />
+    </div>
+  );
 }
