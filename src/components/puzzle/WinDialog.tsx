@@ -8,8 +8,6 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogAction,
-  AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { Button } from "../ui/button";
 
@@ -44,16 +42,18 @@ export default function WinDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="text-center text-2xl text-accent">Congratulations!</AlertDialogTitle>
           <AlertDialogDescription className="text-center">
-            You solved the puzzle.
-            <div className="flex justify-center gap-8 mt-4">
-                <div>
-                    <p className="text-2xl font-bold text-foreground">{moves}</p>
-                    <p className="text-xs text-muted-foreground">MOVES</p>
-                </div>
-                <div>
-                    <p className="text-2xl font-bold text-foreground">{formatTime(time)}</p>
-                    <p className="text-xs text-muted-foreground">TIME</p>
-                </div>
+            <div>
+              You solved the puzzle.
+              <div className="flex justify-center gap-8 mt-4">
+                  <div>
+                      <p className="text-2xl font-bold text-foreground">{moves}</p>
+                      <p className="text-xs text-muted-foreground">MOVES</p>
+                  </div>
+                  <div>
+                      <p className="text-2xl font-bold text-foreground">{formatTime(time)}</p>
+                      <p className="text-xs text-muted-foreground">TIME</p>
+                  </div>
+              </div>
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
