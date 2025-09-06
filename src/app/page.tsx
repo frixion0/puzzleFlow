@@ -29,7 +29,7 @@ export default function Home() {
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [moves, setMoves] = useState(0);
   const [time, setTime] = useState(0);
-  const [levels, setLevels] = useState<string[]>([]);
+  const [levels, setLevels] = useState<string[]>([DEFAULT_IMAGE]);
   const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
   const [uploadState, setUploadState] = useState<UploadState>({ progress: null, isProcessing: false, processedCount: 0 });
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
@@ -50,51 +50,61 @@ export default function Home() {
           gridSize: savedGrid,
           moves: savedMoves,
           time: savedTime,
-          levels: savedLevels,
-          currentLevelIndex: savedLevelIndex,
           tiles: savedTiles,
-          status: savedStatus
+          status: savedStatus,
+          // We don't load levels or currentLevelIndex anymore
         } = JSON.parse(savedState);
 
         setGridSize(savedGrid);
-        setLevels(savedLevels && savedLevels.length > 0 ? savedLevels : [DEFAULT_IMAGE]);
-        setCurrentLevelIndex(savedLevelIndex);
         
-        if (savedStatus === 'playing' || savedStatus === 'solved') {
-          setTiles(savedTiles);
-          setMoves(savedMoves);
-          setTime(savedTime);
-          setStatus(savedStatus);
+        // If there were saved tiles, restore the game state, but not the image.
+        // The user will have to re-upload images.
+        if (savedStatus === 'playing' && savedTiles && savedTiles.length > 0) {
+           setTiles(savedTiles);
+           setMoves(savedMoves);
+           setTime(savedTime);
+           setStatus(savedStatus);
         } else {
            setStatus("idle");
         }
-      } else {
-        setLevels([DEFAULT_IMAGE]);
       }
     } catch (error) {
       console.error("Failed to load state from localStorage", error);
+      // Reset to a default state on error
       setLevels([DEFAULT_IMAGE]);
+      setCurrentLevelIndex(0);
+      setStatus('idle');
     }
   }, []);
 
   // Save to localStorage
   useEffect(() => {
-    if (status === 'idle' && levels.length === 0) return;
+    // Don't save if it's the initial default state
+    if (status === 'idle' && levels.length === 1 && levels[0] === DEFAULT_IMAGE) {
+      localStorage.removeItem("puzzleFlowState");
+      return;
+    };
     try {
       const stateToSave = {
         gridSize,
         moves,
         time,
-        levels,
-        currentLevelIndex,
+        // Do NOT save 'levels' as it can exceed localStorage quota
+        // levels,
+        // currentLevelIndex,
         tiles,
         status,
       };
       localStorage.setItem("puzzleFlowState", JSON.stringify(stateToSave));
     } catch (error) {
       console.error("Failed to save state to localStorage", error);
+       toast({
+        variant: "destructive",
+        title: "Could not save progress",
+        description: "Your game progress could not be saved. You may have too many images loaded.",
+      });
     }
-  }, [gridSize, moves, time, levels, currentLevelIndex, tiles, status]);
+  }, [gridSize, moves, time, tiles, status, levels]);
 
 
   const createPuzzle = useCallback((forceShuffle = false) => {
@@ -389,5 +399,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
